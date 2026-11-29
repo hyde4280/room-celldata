@@ -9,7 +9,9 @@ CellLoader 互換形式のセルデータ（OBJ + アトラス PNG）だけを�
 - `cells/<id>.obj`
 - `cells/<id>.png`
 
-アトラス PNG は格納時に base64 分割ファイル（`cells/<id>.png.b64.part01…`）で置かれ、decode ワークフローが `cells/<id>.png` に復元する。
+部屋は、定義 `rooms/<型名>.txt` が指す番号名のセル(`cells/001` …)と家具の prop(`props/001` …、OBJ + PNG)で構成する。
+
+アトラス PNG は格納時に base64 ファイル（`cells/`・`props/` の `<id>.png.b64`、または分割した `.b64.part01…`）で置かれ、decode ワークフローが同じ場所の `<id>.png` に復元する。
 
 ## 利用条件
 

@@ -1,0 +1,18 @@
+room.format: 1
+room.type: x02
+room.rev: 1
+set: 1
+props: 001, bed
+props: 002, bin
+props: 003, bookshelf
+props: 004, chabudai
+props: 005, clothes_rack
+props: 006, desk
+props: 007, entrance
+props: 008, fan
+props: 009, fridge_top
+props: 010, lamp
+props: 011, plant
+props: 012, tabletop
+props: 013, tv
+props: 014, zabuton
