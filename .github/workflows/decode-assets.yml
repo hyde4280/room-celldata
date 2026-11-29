@@ -1,0 +1,86 @@
+name: decode-assets
+
+# バイナリは `cells/<id>.png.b64.part01`, `part02`, ... として投入する(投入経路がテキスト専用のため)。
+# part を連結して Base64 復号し、`cells/<id>.png` を bot コミットする。
+# 差し替え時は part01 を最後に push する。全 part が揃う前の実行は PNG 検査で失敗し、何もコミットしない。
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'cells/*.b64'
+      - 'cells/*.b64.part*'
+      - '.github/workflows/decode-assets.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: decode-assets
+  cancel-in-progress: false
+
+jobs:
+  decode:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Join parts and decode
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          work="$(mktemp -d)"
+          for first in cells/*.b64.part01; do
+            base="${first%.part01}"
+            cat "$base".part[0-9][0-9] > "$work/$(basename "$base")"
+          done
+          for single in cells/*.b64; do
+            cp "$single" "$work/"
+          done
+          for f in "$work"/*.b64; do
+            out="cells/$(basename "${f%.b64}")"
+            base64 --decode --ignore-garbage "$f" > "$work/decoded"
+            if [[ "$out" == *.png ]]; then
+              python3 - "$work/decoded" <<'EOF'
+          import struct, sys, zlib
+          data = open(sys.argv[1], 'rb').read()
+          assert data[:8] == b'\x89PNG\r\n\x1a\n', 'not a PNG'
+          pos, kind = 8, b''
+          while kind != b'IEND':
+              size = struct.unpack('>I', data[pos:pos + 4])[0]
+              kind = data[pos + 4:pos + 8]
+              crc = struct.unpack('>I', data[pos + 8 + size:pos + 12 + size])[0]
+              assert zlib.crc32(data[pos + 4:pos + 8 + size]) == crc, 'bad CRC'
+              pos += 12 + size
+          assert pos == len(data), 'data after IEND'
+          EOF
+            fi
+            mv "$work/decoded" "$out"
+            echo "decoded: $out"
+          done
+
+      - name: Commit decoded assets
+        id: commit
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add cells/
+          if git diff --cached --quiet; then
+            echo "no changes to commit"
+          else
+            git commit -m "Decode split assets via Actions"
+            git push
+            echo "pushed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # GITHUB_TOKEN の push では Pages のビルドが走らないので、明示的に依頼する。
+      - name: Request a Pages build
+        if: steps.commit.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/pages/builds"
